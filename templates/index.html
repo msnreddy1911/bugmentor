@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BugMentor — Interactive Code &amp; Screenshot Debugger</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body>
+  <!-- TOP NAVIGATION & UNIFIED ACTION BAR (UPSIDE) -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <a href="#" class="brand" id="brandHome" aria-label="BugMentor Home">
+          <span class="brand-mark" aria-hidden="true">BM</span>
+          <span class="brand-name">BugMentor</span>
+        </a>
+        <span class="divider-v" aria-hidden="true"></span>
+        <nav class="nav-tabs" aria-label="Primary Navigation">
+          <button class="nav-tab active" data-view="debugger" type="button">Workbench</button>
+          <button class="nav-tab" data-view="history" type="button">
+            Bug History
+            <span class="nav-count" id="navSessionCount">0</span>
+          </button>
+          <button class="nav-tab" data-view="patterns" type="button">
+            Common Mistakes
+            <span class="nav-count" id="navPatternCount">0</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="db-pill" title="Connected to local SQLite database">
+          <span class="status-dot"></span>
+          <span>SQLite Connected</span>
+        </div>
+        <button class="btn btn-top-ghost btn-sm" id="openSettingsBtn" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+          <span>API Settings</span>
+          <span class="api-indicator" id="apiIndicator"></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- VIEW 1: DEBUGGER WORKBENCH -->
+    <section class="view active" id="view-debugger">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Debug Workbench</h1>
+          <p class="page-subtitle">Paste broken code, add a terminal error, or attach a screenshot—or combine all three at once.</p>
+        </div>
+
+        <!-- ALL WORKBENCH BUTTONS ON UPSIDE -->
+        <div class="upside-action-bar">
+          <label for="sampleSelect" class="sr-only">Load sample bug</label>
+          <select id="sampleSelect" class="select-input">
+            <option value="">Load a sample bug...</option>
+          </select>
+
+          <button class="btn btn-outline btn-sm" id="clearBtn" type="button">Clear All</button>
+
+          <div class="output-toolbar hidden" id="outputToolbar">
+            <button class="btn btn-outline btn-sm" id="resolveCurrentBtn" type="button">Mark Resolved</button>
+            <button class="btn btn-outline btn-sm" id="copyFixBtn" type="button">Copy Fix</button>
+          </div>
+
+          <button class="btn btn-primary btn-sm" id="debugBtn" type="button" title="Shortcut: Ctrl + Enter">
+            <span class="btn-label">Diagnose &amp; Save</span>
+            <span class="shortcut-badge">Ctrl+Enter</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- SINGLE-COLUMN STACKED WORKBENCH (NO SIDEBAR) -->
+      <div class="workbench-stack">
+        <!-- INPUT CARD -->
+        <div class="craft-card">
+          <div class="card-header">
+            <span class="card-label">Code &amp; Screenshot Input</span>
+            <span class="mono-meta" id="lineCountMeta">0 lines</span>
+          </div>
+
+          <div class="card-body">
+            <div class="row-two">
+              <div class="field-group">
+                <label class="field-label" for="sessionTitle">Session Title <span class="opt-tag">Optional</span></label>
+                <input
+                  type="text"
+                  id="sessionTitle"
+                  class="text-input"
+                  placeholder="e.g., Grade average loop crash"
+                />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="codeLanguage">Language</label>
+                <select id="codeLanguage" class="select-input full-width">
+                  <option value="Python">Python</option>
+                  <option value="JavaScript">JavaScript</option>
+                  <option value="Java">Java</option>
+                  <option value="C++">C++</option>
+                  <option value="C">C</option>
+                  <option value="SQL">SQL</option>
+                  <option value="HTML/CSS">HTML / CSS</option>
+                  <option value="General">Other / General</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label class="field-label" for="codeInput">Code Snippet</label>
+              <textarea
+                id="codeInput"
+                class="code-textarea"
+                rows="9"
+                spellcheck="false"
+                placeholder="Paste your code here..."
+              ></textarea>
+            </div>
+
+            <div class="field-group">
+              <label class="field-label" for="errorInput">Error Message / Terminal Output <span class="opt-tag">Optional</span></label>
+              <textarea
+                id="errorInput"
+                class="error-textarea"
+                rows="3"
+                spellcheck="false"
+                placeholder="Paste traceback or compiler message (e.g., IndexError: list index out of range)"
+              ></textarea>
+            </div>
+
+            <!-- IMAGE ATTACHMENT DROPZONE -->
+            <div class="field-group">
+              <label class="field-label">Attach Screenshot <span class="opt-tag">Optional · Works together with code</span></label>
+              <div class="dropzone" id="imageDropzone" tabindex="0" role="button" aria-label="Attach screenshot image">
+                <input type="file" id="imageInput" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
+                <div class="dropzone-prompt" id="dropzonePrompt">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                    <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                    <polyline points="21 15 16 10 5 21"></polyline>
+                  </svg>
+                  <div>
+                    <strong>Click to attach</strong> or drag &amp; drop a screenshot (or paste with <code>Ctrl + V</code>)
+                    <div class="dropzone-sub">PNG, JPG, WEBP up to 8 MB — terminal tracebacks, IDE errors, or broken UI</div>
+                  </div>
+                </div>
+
+                <div class="image-preview-wrap hidden" id="imagePreviewWrap">
+                  <img id="imagePreviewImg" alt="Attached screenshot preview" />
+                  <div class="image-preview-meta">
+                    <span id="imageFileName" class="mono-meta">screenshot.png</span>
+                    <button type="button" class="btn btn-ghost btn-xs" id="removeImageBtn">Remove</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-error hidden" id="formError"></div>
+          </div>
+        </div>
+
+        <!-- DIAGNOSIS OUTPUT CARD -->
+        <div class="craft-card output-card">
+          <div class="card-header">
+            <span class="card-label">Mentor Diagnosis</span>
+            <div class="header-inline-actions">
+              <button type="button" class="btn btn-outline btn-xs hidden" id="toggleHintBtn">Reveal Hint</button>
+              <button type="button" class="btn btn-primary btn-xs hidden" id="toggleFixBtn">Reveal Fixed Code</button>
+            </div>
+          </div>
+
+          <div class="progress-bar hidden" id="loadingBar">
+            <div class="progress-bar-fill"></div>
+          </div>
+
+          <!-- Empty State -->
+          <div class="empty-state" id="outputEmpty">
+            <div class="empty-accent-bar"></div>
+            <h2 class="empty-title">Ready to debug together</h2>
+            <p class="empty-copy">
+              Paste your code, drop in a terminal screenshot, or pick a sample bug above. BugMentor identifies the root cause, offers a progressive hint first, and logs recurring mistake patterns to SQLite.
+            </p>
+            <ol class="empty-steps">
+              <li><span>01</span> Paste code, error text, and/or attach an image</li>
+              <li><span>02</span> Click <strong>Diagnose &amp; Save</strong> on the top bar</li>
+              <li><span>03</span> Reveal the clean fix and track patterns over time</li>
+            </ol>
+          </div>
+
+          <!-- Active Diagnosis Result -->
+          <div class="card-body hidden" id="outputContent">
+            <div class="engine-notice hidden" id="engineNotice">
+              Running in Local Fallback Mode (offline error matcher). Add a free Gemini API key in <strong>API Settings</strong> for live AI + screenshot debugging.
+            </div>
+
+            <div class="diagnosis-banner">
+              <div class="banner-top">
+                <span class="tag-pill" id="outMistakeTag">IndexError</span>
+                <span class="cat-pill" id="outCategory">Boundary</span>
+              </div>
+              <h3 class="banner-heading">Root Cause</h3>
+              <p class="banner-text" id="outRootCause"></p>
+            </div>
+
+            <div class="attached-shot hidden" id="outImageBox">
+              <div class="section-heading">Attached Screenshot</div>
+              <a id="outImageLink" target="_blank" rel="noopener noreferrer">
+                <img id="outImageThumb" alt="Saved debug screenshot" />
+              </a>
+            </div>
+
+            <article class="craft-subblock">
+              <h3 class="section-heading">Mentor Explanation</h3>
+              <p class="explanation-text" id="outExplanation"></p>
+            </article>
+
+            <!-- Progressive Hint (Collapsible) -->
+            <section class="craft-subblock hint-block">
+              <div class="subblock-header">
+                <h3 class="section-heading">Progressive Hint</h3>
+              </div>
+              <p class="hint-text hidden" id="outHint"></p>
+              <p class="hint-placeholder" id="hintPlaceholder">Try thinking through the root cause first, or click "Reveal Hint" above before viewing the solution.</p>
+            </section>
+
+            <!-- Corrected Code (Collapsible) -->
+            <section class="craft-subblock fix-block">
+              <div class="subblock-header">
+                <h3 class="section-heading">Corrected Code</h3>
+              </div>
+              <pre class="code-output hidden" id="outFixedCode"></pre>
+              <p class="hint-placeholder" id="fixPlaceholder">Solution code is hidden by default so you can practice fixing it yourself first.</p>
+            </section>
+
+            <div class="tip-strip hidden" id="outTipBox">
+              <strong>Prevention Tip:</strong> <span id="outTipText"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: BUG HISTORY -->
+    <section class="view" id="view-history">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Bug History</h1>
+          <p class="page-subtitle">Every debugging session—including code snippets and uploaded screenshots—saved in SQLite.</p>
+        </div>
+        <div class="stats-inline">
+          <div class="stat-item">
+            <span class="stat-num" id="statTotalSessions">0</span>
+            <span class="stat-caption">Sessions</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-num" id="statResolvedSessions">0</span>
+            <span class="stat-caption">Resolved</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="filter-bar">
+        <input type="search" id="histSearch" class="text-input search-input" placeholder="Search titles, code, errors, or root causes..." />
+        <select id="histLangFilter" class="select-input">
+          <option value="All">All Languages</option>
+          <option value="Python">Python</option>
+          <option value="JavaScript">JavaScript</option>
+          <option value="Java">Java</option>
+          <option value="C++">C++</option>
+          <option value="C">C</option>
+          <option value="SQL">SQL</option>
+          <option value="HTML/CSS">HTML / CSS</option>
+          <option value="General">General</option>
+        </select>
+        <label class="checkbox-pill">
+          <input type="checkbox" id="histResolvedOnly" />
+          <span>Resolved only</span>
+        </label>
+      </div>
+
+      <div class="craft-card">
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Session</th>
+                <th>Language</th>
+                <th>Mistake Pattern</th>
+                <th>Status</th>
+                <th>Date</th>
+                <th class="align-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody"></tbody>
+          </table>
+        </div>
+        <div class="table-empty hidden" id="historyEmpty">
+          No debug sessions match your filter. Run a diagnosis in the Workbench to archive it here.
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: COMMON MISTAKES ANALYTICS -->
+    <section class="view" id="view-patterns">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Common Mistakes</h1>
+          <p class="page-subtitle">Your most frequent bug categories tracked automatically in the <code>mistake_patterns</code> table.</p>
+        </div>
+        <div class="stats-inline">
+          <div class="stat-item">
+            <span class="stat-num" id="statTopMistake">—</span>
+            <span class="stat-caption">Most Frequent Pattern</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="patterns-grid" id="patternsGrid"></div>
+      <div class="craft-card table-empty hidden" id="patternsEmpty">
+        No recurring mistake patterns recorded yet. Debug a few snippets to build your personal analytics.
+      </div>
+    </section>
+  </main>
+
+  <!-- API SETTINGS MODAL -->
+  <div class="modal-backdrop hidden" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 class="modal-title" id="settingsTitle">API Configuration</h2>
+        <button class="icon-btn" id="closeSettingsBtn" type="button" aria-label="Close settings">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">
+          Enter your Google Gemini API key to enable live multimodal debugging (code + screenshots via <code>gemini-3.5-flash-lite</code>). Stored only in this browser's local storage.
+        </p>
+        <div class="server-key-note hidden" id="serverKeyNote">
+          A Gemini API key is already configured in the server's <code>.env</code> file. Entering a key below will override it for this session.
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="apiKeyInput">Gemini API Key</label>
+          <input type="password" id="apiKeyInput" class="text-input" placeholder="AIza..." autocomplete="off" />
+        </div>
+        <p class="modal-hint">
+          Leave blank to use the built-in offline error matcher during offline demos.
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost btn-sm" id="clearApiKeyBtn" type="button">Remove Key</button>
+        <button class="btn btn-primary btn-sm" id="saveApiKeyBtn" type="button">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
